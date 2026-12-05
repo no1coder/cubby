@@ -52,9 +52,14 @@ extension EncryptedFileFormat {
     /// 解密为普通 Data（图片等小文件）
     public static func decrypt(_ file: Data, keys: HistoryKeys, role: String) throws(EncryptedFileError) -> Data {
         var output = Data(count: try plaintextByteCount(ofFile: file))
-        let written = try output.withUnsafeMutableBytes { (buffer) throws(EncryptedFileError) -> Int in
-            try decrypt(file, keys: keys, role: role, into: buffer)
+        // Data.withUnsafeMutableBytes 只声明 rethrows，旧 SDK（Xcode 26.x）会把错误擦成 any Error；
+        // 先在闭包内收成 Result，出闭包再取值，保持类型化 throws
+        let result = output.withUnsafeMutableBytes { buffer in
+            Result { () throws(EncryptedFileError) -> Int in
+                try decrypt(file, keys: keys, role: role, into: buffer)
+            }
         }
+        let written = try result.get()
         return output.prefix(written)
     }
 
